@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#3d78b6">
+<title>GAIYA cap try-on</title>
+<meta name="claude:search" content="A full-screen phone camera filter for GAIYA bottle-opener caps. A cap floats above a dashed head-and-shoulders outline on a blue sky; open the front camera, place yourself in the frame, swipe between cobalt, evergreen and tangerine caps, then tap for a photo or hold for a video to share. Works like an Instagram-style face filter or AR try-on lens.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;1,400&family=DM+Sans:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#0d1a2a;color:#fff;font:16px/1.4 "DM Sans",system-ui,sans-serif;overflow:hidden}
+.stage{position:fixed;inset:0;overflow:hidden;background:#3d78b6;touch-action:none;user-select:none;-webkit-user-select:none}
+@media(min-width:700px) and (min-aspect-ratio:3/4){.stage{inset:auto;left:50%;top:50%;height:94vh;aspect-ratio:9/19.5;transform:translate(-50%,-50%);border-radius:36px;box-shadow:0 30px 80px rgba(0,0,0,.5)}}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#guide{transition:opacity .35s}#guide.off{opacity:0}
+.icon[aria-pressed=false]{opacity:.55}
+video,#photo{display:none}
+.flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.flash.go{animation:fl .45s ease-out}
+@keyframes fl{0%{opacity:.85}100%{opacity:0}}
+.top{position:absolute;top:calc(env(safe-area-inset-top) + 12px);right:14px;display:flex;gap:10px}
+.icon{width:44px;height:44px;border-radius:50%;border:0;background:rgba(10,20,34,.35);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#fff;display:grid;place-items:center;cursor:pointer}
+.icon svg{width:22px;height:22px}
+.bar{position:absolute;left:0;right:0;bottom:0;padding:24px 16px calc(env(safe-area-inset-bottom) + 18px);display:grid;justify-items:center;gap:14px;background:linear-gradient(180deg,rgba(10,20,34,0),rgba(10,20,34,.45))}
+.row{display:flex;align-items:center;justify-content:center;gap:22px}
+.sw{width:46px;height:46px;border-radius:50%;border:0;padding:0;cursor:pointer;background:var(--f);box-shadow:inset 0 0 0 4px var(--f),inset 0 0 0 7px var(--t),0 3px 10px rgba(0,0,0,.3);transition:transform .15s;opacity:.85}
+.sw[aria-pressed=true]{transform:scale(1.18);opacity:1;outline:3px solid #fff;outline-offset:3px}
+.shoot{position:relative;width:80px;height:80px;border-radius:50%;border:0;padding:0;background:transparent;cursor:pointer;touch-action:none}
+.shoot::before{content:"";position:absolute;inset:0;border-radius:50%;border:5px solid #fff}
+.shoot::after{content:"";position:absolute;inset:10px;border-radius:50%;background:#fff;transition:all .2s}
+.shoot.rec::after{inset:24px;border-radius:8px;background:#ff3b30}
+.shoot svg{position:absolute;inset:0;transform:rotate(-90deg);pointer-events:none}
+.shoot circle{fill:none;stroke:#ff3b30;stroke-width:5;stroke-dasharray:239;stroke-dashoffset:239}
+.shoot.rec circle{animation:ring 15s linear forwards}
+@keyframes ring{to{stroke-dashoffset:0}}
+.hint{font-size:13px;opacity:.85;margin:0;text-shadow:0 1px 4px rgba(0,0,0,.5)}
+.btn{font:700 16px/1 "DM Sans",sans-serif;border:0;border-radius:999px;min-height:50px;padding:0 26px;cursor:pointer;background:#fff;color:#10223a;display:inline-flex;align-items:center;gap:8px;text-decoration:none}
+.btn.ghost{background:rgba(255,255,255,.18);color:#fff;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+button:focus-visible,.btn:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.toast{position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 18px);transform:translateX(-50%);padding:8px 16px;border-radius:999px;background:rgba(10,20,34,.45);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font-weight:700;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap}
+.toast.on{opacity:1}
+.sheet{position:fixed;inset:0;z-index:5;display:none;place-items:center;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px);background:rgba(8,16,28,.92)}
+.sheet.on{display:grid}
+.sheet .box{display:grid;gap:16px;justify-items:center;width:100%;max-width:440px}
+.sheet img,.sheet video{max-width:100%;max-height:calc(100svh - 190px);border-radius:20px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.sheet p{margin:0;text-align:center;font-size:14px;opacity:.85}
+.hid{display:none!important}
+@media(prefers-reduced-motion:reduce){#guide{transition:none}.flash.go{animation:none}.sw,.toast{transition:none}}
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <canvas id="out"></canvas>
+  <canvas id="guide"></canvas>
+  <div class="flash" id="flash"></div>
+  <div class="toast" id="toast"></div>
+  <div class="top">
+    <button class="icon" id="track" aria-pressed="true" aria-label="Cap follows your head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="11" r="3.5"/><path d="M7.5 17.5c1-1.6 2.6-2.5 4.5-2.5s3.5.9 4.5 2.5"/></svg></button>
+    <button class="icon hid" id="flip" aria-label="Switch camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-3l-2-3H9L7 7H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1Z"/><path d="M9 13a3 3 0 0 1 5-2.2M15 13a3 3 0 0 1-5 2.2"/><path d="M14 9v2h-2M10 17v-2h2"/></svg></button>
+  </div>
+  <div class="bar">
+    <div class="row" id="swatches" role="group" aria-label="Cap colour"></div>
+    <div class="row" id="startRow">
+      <button class="btn" id="camBtn">Open camera</button>
+      <button class="btn ghost" id="upBtn">Use a photo</button>
+    </div>
+    <button class="shoot hid" id="shoot" aria-label="Tap for a photo, hold for a video"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="38"/></svg></button>
+    <p class="hint" id="hint">Swipe to change colour</p>
+  </div>
+  <video id="video" playsinline muted></video>
+  <img id="photo" alt="">
+</div>
+
+<input type="file" id="file" accept="image/*" class="hid">
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Your capture">
+  <div class="box">
+    <img id="resImg" alt="You wearing the GAIYA cap" class="hid">
+    <video id="resVid" class="hid" playsinline loop muted autoplay></video>
+    <p>Share it to your Story and tag GAIYA.</p>
+    <div class="row">
+      <button class="btn hid" id="share">Share</button>
+      <a class="btn ghost" id="save">Save</a>
+      <button class="btn ghost" id="retake">Retake</button>
+    </div>
+  </div>
+</div>
+
+<script>
+{
+const CAPS = [
+  {name: 'Cobalt',    src: 'caps/cobalt.png',    fill: '#1b3fd1', thread: '#7fe3d6'},
+  {name: 'Evergreen', src: 'caps/evergreen.png', fill: '#0d4f30', thread: '#d6b25e'},
+  {name: 'Tangerine', src: 'caps/tangerine.png', fill: '#e2601d', thread: '#ffffff'}
+];
+const $ = id => document.getElementById(id);
+const stage = $('stage'), out = $('out'), guide = $('guide'), video = $('video'), photo = $('photo');
+const ox = out.getContext('2d'), gx = guide.getContext('2d');
+const load = s => { const i = new Image(); i.src = s; i.onload = () => drawGuide(); return i; };
+/* Load a cap PNG and trim its transparent margins, so any cutout lines up with the outline */
+function loadCap(src, n) {
+  const i = new Image();
+  i.onload = () => {
+    const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight;
+    const x = c.getContext('2d'); x.drawImage(i, 0, 0);
+    let t = c.height, b = 0, l = c.width, r = 0;
+    try {
+      const d = x.getImageData(0, 0, c.width, c.height).data;
+      for (let y = 0; y < c.height; y++) for (let xx = 0; xx < c.width; xx++) if (d[(y * c.width + xx) * 4 + 3] > 12) { if (y < t) t = y; if (y > b) b = y; if (xx < l) l = xx; if (xx > r) r = xx; }
+    } catch (e) { t = 0; l = 0; b = c.height - 1; r = c.width - 1; }
+    const o = document.createElement('canvas'); o.width = r - l + 1; o.height = b - t + 1;
+    o.getContext('2d').drawImage(c, l, t, o.width, o.height, 0, 0, o.width, o.height);
+    caps[n] = o; drawGuide();
+  };
+  i.src = src;
+  return null;
+}
+const caps = CAPS.map((c, n) => loadCap(c.src, n)), mark = load('caps/wordmark.png');
+let cur = 0, mode = '', facing = 'user', L, sky;
+
+/* Layout in a 960-wide design space, scaled to the screen */
+function layout() {
+  const r = stage.getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
+  let W = Math.round(r.width * dpr), H = Math.round(r.height * dpr);
+  const k = Math.min(1, 1080 / W); W = Math.round(W * k); H = Math.round(H * k);
+  for (const c of [out, guide]) { c.width = W; c.height = H; }
+  const u = Math.min(W / 960, H / 1706), dh = H / u;
+  L = {W, H, u, ox: (W - 960 * u) / 2, oy: Math.max(0, (dh - 1280) * .35) * u};
+  sky = makeSky(W, H);
+  drawGuide();
+}
+const X = v => L.ox + v * L.u, Y = v => L.oy + v * L.u;
+function capBox() {
+  const im = caps[cur], cw = 430, ch = im ? cw * im.height / im.width : cw * .77;
+  return {x: 480 - cw / 2, y: 420, cw, ch};
+}
+
+function makeSky(W, H) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#3a72ad'); g.addColorStop(.55, '#6aa0d0'); g.addColorStop(1, '#a9cbe6');
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  const blobs = [[.05,.80,.30],[.25,.76,.26],[.45,.82,.30],[.15,.90,.34],[.40,.95,.32],[.70,.92,.24],[.90,.88,.18],[.60,.86,.20]];
+  for (const [bx, by, br] of blobs) {
+    const R = br * W, rg = x.createRadialGradient(bx * W, by * H, 0, bx * W, by * H, R);
+    rg.addColorStop(0, 'rgba(255,255,255,.75)'); rg.addColorStop(.5, 'rgba(255,255,255,.35)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = rg; x.beginPath(); x.ellipse(bx * W, by * H, R, R * .55, 0, 0, 7); x.fill();
+  }
+  return c;
+}
+
+/* The guide layer: prompt text and dashed outline. Shown on screen, never recorded. */
+function drawGuide() {
+  if (!L) return;
+  const {W, H, u} = L; gx.clearRect(0, 0, W, H);
+  gx.fillStyle = '#fff'; gx.shadowColor = 'rgba(0,0,0,.25)'; gx.shadowBlur = 8 * u;
+  gx.textBaseline = 'alphabetic'; gx.textAlign = 'left';
+  const size = 50 * u, f = `400 ${size}px "Playfair Display", Georgia, serif`, fi = `italic 400 ${size}px "Playfair Display", Georgia, serif`;
+  gx.font = f; const l1 = 'place yourself in the frame'; gx.fillText(l1, (W - gx.measureText(l1).width) / 2, Y(270));
+  const parts = [['for a ', f], ['cooler', fi], [' look', f]];
+  const w = parts.reduce((s, [t, ft]) => (gx.font = ft, s + gx.measureText(t).width), 0);
+  let px = (W - w) / 2; for (const [t, ft] of parts) { gx.font = ft; gx.fillText(t, px, Y(332)); px += gx.measureText(t).width; }
+
+  const b = capBox(), hw = .37 * b.cw, by = b.y + .8 * b.ch, hh = .55 * b.cw, chin = by + hh, nw = .21 * b.cw;
+  gx.strokeStyle = 'rgba(255,255,255,.95)'; gx.lineWidth = 5 * u; gx.lineCap = 'round';
+  gx.setLineDash([20 * u, 16 * u]); gx.shadowBlur = 4 * u;
+  gx.beginPath();
+  gx.moveTo(X(480 - hw), Y(by));
+  gx.bezierCurveTo(X(480 - hw + 3), Y(by + .5 * hh), X(480 - hw * .55), Y(by + .95 * hh), X(480), Y(chin));
+  gx.bezierCurveTo(X(480 + hw * .55), Y(by + .95 * hh), X(480 + hw - 3), Y(by + .5 * hh), X(480 + hw), Y(by));
+  for (const s of [-1, 1]) {
+    const m = v => 480 + s * v;
+    gx.moveTo(X(m(nw)), Y(chin - .2 * hh));
+    gx.lineTo(X(m(nw)), Y(chin + .15 * hh));
+    gx.bezierCurveTo(X(m(nw + 4)), Y(chin + .5 * hh), X(m(280)), Y(chin + .62 * hh), X(m(330)), Y(chin + .78 * hh));
+    gx.bezierCurveTo(X(m(400)), Y(chin + .9 * hh), X(m(436)), Y(chin + 1.2 * hh), X(m(438)), Y(chin + 1.7 * hh));
+    gx.lineTo(X(m(438)), H + 20);
+  }
+  gx.stroke(); gx.setLineDash([]); gx.shadowBlur = 0;
+}
+
+/* The output layer: background (sky, camera or photo), the cap and the GAIYA wordmark. This is what gets saved. */
+function drawOut() {
+  const {W, H, u} = L;
+  const live = mode === 'cam' && video.readyState >= 2, src = live ? video : mode === 'photo' ? photo : null;
+  if (src) {
+    const sw = live ? video.videoWidth : photo.naturalWidth, sh = live ? video.videoHeight : photo.naturalHeight;
+    const k = Math.max(W / sw, H / sh), dw = sw * k, dh = sh * k;
+    ox.save(); if (live && facing === 'user') { ox.translate(W, 0); ox.scale(-1, 1); }
+    ox.drawImage(src, (W - dw) / 2, (H - dh) / 2, dw, dh); ox.restore();
+    if (live) detectVideo(sw, sh);
+    else if (photoLm) face = {...pose(photoLm, sw, sh, false), t: Infinity};
+  } else ox.drawImage(sky, 0, 0);
+  const im = caps[cur];
+  const tracked = follow && mode && face && performance.now() - face.t < 450;
+  guide.classList.toggle('off', !!tracked);
+  if (im && tracked) {
+    const cw = face.w, ch = cw * im.height / im.width;
+    ox.save(); ox.translate(face.x, face.y); ox.rotate(face.a); ox.scale(1 - .16 * Math.abs(face.yaw), 1);
+    ox.shadowColor = 'rgba(0,0,0,.3)'; ox.shadowBlur = .05 * cw; ox.shadowOffsetY = .03 * cw;
+    ox.drawImage(im, -cw / 2 + face.yaw * cw * .07, -ch * BRIM, cw, ch); ox.restore();
+  } else if (im) {
+    const b = capBox();
+    ox.save(); ox.shadowColor = 'rgba(0,0,0,.3)'; ox.shadowBlur = 26 * u; ox.shadowOffsetY = 16 * u;
+    ox.drawImage(im, X(b.x), Y(b.y), b.cw * u, b.ch * u); ox.restore();
+  }
+  if (mark.complete && mark.naturalWidth) {
+    const mw = 150, mh = mw * mark.naturalHeight / mark.naturalWidth;
+    ox.save(); ox.globalAlpha = .95; ox.shadowColor = 'rgba(0,0,0,.25)'; ox.shadowBlur = 6 * u;
+    ox.drawImage(mark, X(480 - mw / 2), Y(110), mw * u, mh * u); ox.restore();
+  }
+}
+function loop() { drawOut(); requestAnimationFrame(loop); }
+
+/* Face tracking: MediaPipe Face Landmarker, served from ./mp so it needs no other servers */
+const BRIM = .86;   // how far down the cap image the brim's lower edge sits (0 top, 1 bottom)
+const FIT = 1.45;   // cap width as a multiple of face width
+let fl = null, flMode = 'VIDEO', flBusy = false, flLoading = null, face = null, photoLm = null, lastT = -1, follow = true;
+function initTracker() {
+  if (flLoading) return flLoading;
+  toast('Loading face tracking…');
+  flLoading = (async () => {
+    const base = new URL('mp/', location.href).href;
+    const {FaceLandmarker, FilesetResolver} = await import(base + 'vision_bundle.mjs');
+    const files = await FilesetResolver.forVisionTasks(base + 'wasm');
+    const opts = d => ({baseOptions: {modelAssetPath: base + 'face_landmarker.task', delegate: d}, runningMode: 'VIDEO', numFaces: 1});
+    try { fl = await FaceLandmarker.createFromOptions(files, opts('GPU')); }
+    catch (e) { fl = await FaceLandmarker.createFromOptions(files, opts('CPU')); }
+    flMode = 'VIDEO';
+    $('toast').classList.remove('on');
+  })().catch(e => { console.warn(e); fl = null; toast("Face tracking couldn't load, so the cap stays in place"); });
+  return flLoading;
+}
+async function useMode(m) {
+  if (!fl || flMode === m) return;
+  flBusy = true; await fl.setOptions({runningMode: m}); flMode = m; flBusy = false;
+}
+/* Turn landmarks into a cap position (canvas pixels), size, tilt and turn */
+function pose(lm, sw, sh, mirror) {
+  const {W, H} = L, k = Math.max(W / sw, H / sh), offX = (W - sw * k) / 2, offY = (H - sh * k) / 2;
+  const P = i => { let x = lm[i].x * sw * k + offX; if (mirror) x = W - x; return {x, y: lm[i].y * sh * k + offY}; };
+  const l = P(234), r = P(454), top = P(10), brow = P(9), nose = P(1);
+  let a = Math.atan2(r.y - l.y, r.x - l.x); if (r.x < l.x) a = Math.atan2(l.y - r.y, l.x - r.x);
+  const fw = Math.hypot(r.x - l.x, r.y - l.y), mx = (l.x + r.x) / 2, my = (l.y + r.y) / 2;
+  const yaw = Math.max(-1, Math.min(1, ((nose.x - mx) * Math.cos(a) + (nose.y - my) * Math.sin(a)) / (fw / 2)));
+  return {x: top.x * .5 + brow.x * .5, y: top.y * .5 + brow.y * .5, w: fw * FIT, a, yaw};
+}
+function detectVideo(sw, sh) {
+  if (!fl || flBusy || flMode !== 'VIDEO' || !follow || video.currentTime === lastT) return;
+  lastT = video.currentTime;
+  const res = fl.detectForVideo(video, performance.now());
+  if (!res.faceLandmarks || !res.faceLandmarks.length) return;
+  const p = pose(res.faceLandmarks[0], sw, sh, facing === 'user'), t = performance.now();
+  if (face && t - face.t < 450) { const s = .5; for (const key of ['x', 'y', 'w', 'a', 'yaw']) p[key] = face[key] + (p[key] - face[key]) * s; }
+  face = {...p, t};
+}
+async function detectPhoto() {
+  photoLm = null; face = null;
+  await initTracker(); if (!fl) return;
+  await useMode('IMAGE');
+  const res = fl.detect(photo);
+  photoLm = res.faceLandmarks && res.faceLandmarks[0] || null;
+  if (!photoLm) toast("Couldn't find a face, so line yourself up with the frame");
+}
+$('track').addEventListener('click', () => {
+  follow = !follow; face = null;
+  $('track').setAttribute('aria-pressed', follow);
+  toast(follow ? 'Cap follows your head' : 'Cap stays in the frame');
+});
+
+/* Colour switching */
+$('swatches').innerHTML = CAPS.map((c, i) => `<button class="sw" style="--f:${c.fill};--t:${c.thread}" aria-label="${c.name}" aria-pressed="false" data-i="${i}"></button>`).join('');
+let tt;
+function pick(i, quiet) {
+  cur = (i + CAPS.length) % CAPS.length;
+  document.querySelectorAll('.sw').forEach(b => b.setAttribute('aria-pressed', +b.dataset.i === cur));
+  drawGuide();
+  if (quiet) return;
+  const t = $('toast'); t.textContent = CAPS[cur].name; t.classList.add('on');
+  clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 1100);
+}
+$('swatches').addEventListener('click', e => { const b = e.target.closest('.sw'); if (b) pick(+b.dataset.i); });
+let sx = null;
+stage.addEventListener('pointerdown', e => { if (!e.target.closest('button')) sx = e.clientX; });
+stage.addEventListener('pointerup', e => { if (sx === null) return; const dx = e.clientX - sx; sx = null; if (Math.abs(dx) > 50) pick(cur + (dx < 0 ? 1 : -1)); });
+
+/* Camera and photo */
+function ready(m) {
+  mode = m;
+  $('startRow').classList.add('hid'); $('shoot').classList.remove('hid');
+  $('flip').classList.toggle('hid', m !== 'cam');
+  $('hint').textContent = m === 'cam' ? 'Tap for a photo · hold for a video · swipe to change colour' : 'Tap to save · swipe to change colour';
+}
+async function startCam() {
+  try {
+    if (video.srcObject) video.srcObject.getTracks().forEach(t => t.stop());
+    const s = await navigator.mediaDevices.getUserMedia({video: {facingMode: facing, width: {ideal: 1920}, height: {ideal: 1080}}, audio: false});
+    video.srcObject = s; await video.play(); ready('cam');
+    photoLm = null; face = null;
+    initTracker().then(() => useMode("VIDEO")).catch(() => {});
+  } catch (e) {
+    $('camBtn').classList.add('hid');
+    $('hint').textContent = "The camera isn't available here. Use a photo, or open this page in Safari or Chrome on your phone.";
+  }
+}
+$('camBtn').addEventListener('click', startCam);
+$('flip').addEventListener('click', () => { facing = facing === 'user' ? 'environment' : 'user'; startCam(); });
+$('upBtn').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  if (video.srcObject) { video.srcObject.getTracks().forEach(t => t.stop()); video.srcObject = null; }
+  photo.onload = () => { ready('photo'); detectPhoto(); }; photo.src = URL.createObjectURL(f); e.target.value = '';
+});
+
+/* Bottle-opening sound: a metal clink, then a fizz */
+let ac;
+function pop() {
+  try {
+    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'triangle'; o.frequency.setValueAtTime(2400, t); o.frequency.exponentialRampToValueAtTime(1400, t + .08);
+    g.gain.setValueAtTime(.25, t); g.gain.exponentialRampToValueAtTime(.001, t + .12);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .13);
+    const n = ac.createBuffer(1, ac.sampleRate * .6, ac.sampleRate), d = n.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2;
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g2 = ac.createGain();
+    s.buffer = n; f.type = 'highpass'; f.frequency.value = 3000;
+    g2.gain.setValueAtTime(.0001, t + .06); g2.gain.exponentialRampToValueAtTime(.35, t + .1); g2.gain.exponentialRampToValueAtTime(.001, t + .65);
+    s.connect(f).connect(g2).connect(ac.destination); s.start(t + .06);
+  } catch (e) {}
+}
+
+/* Capture: tap for a photo, hold for up to 15 s of video */
+let holdT = null, rec = null, recT = null, pressed = false;
+const sh = $('shoot');
+function takePhoto() {
+  pop();
+  const fl = $('flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');
+  drawOut();
+  out.toBlob(b => show(b, 'image'), 'image/jpeg', .92);
+}
+function startRec() {
+  holdT = null;
+  if (!window.MediaRecorder || !out.captureStream) { toast("Video isn't supported in this browser"); return; }
+  const type = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+  const chunks = [], r = new MediaRecorder(out.captureStream(30), type ? {mimeType: type} : {});
+  r.ondataavailable = e => e.data.size && chunks.push(e.data);
+  r.onstop = () => show(new Blob(chunks, {type: r.mimeType || type || 'video/mp4'}), 'video');
+  r.start(); rec = r; sh.classList.add('rec'); pop();
+  recT = setTimeout(stopRec, 15000);
+}
+function stopRec() { clearTimeout(recT); if (rec) { rec.stop(); rec = null; } sh.classList.remove('rec'); }
+function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2200); }
+sh.addEventListener('pointerdown', e => { e.preventDefault(); pressed = true; sh.setPointerCapture(e.pointerId); if (mode === 'cam') holdT = setTimeout(startRec, 350); });
+sh.addEventListener('pointerup', () => {
+  if (!pressed) return; pressed = false;
+  if (rec) stopRec();
+  else if (holdT !== null || mode === 'photo') { clearTimeout(holdT); holdT = null; takePhoto(); }
+});
+sh.addEventListener('pointercancel', () => { pressed = false; clearTimeout(holdT); holdT = null; if (rec) stopRec(); });
+sh.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); takePhoto(); } });
+sh.addEventListener('contextmenu', e => e.preventDefault());
+
+/* Result sheet */
+let url;
+function show(blob, kind) {
+  if (url) URL.revokeObjectURL(url);
+  url = URL.createObjectURL(blob);
+  const vid = kind === 'video', ext = vid ? (blob.type.includes('mp4') ? 'mp4' : 'webm') : 'jpg';
+  $('resImg').classList.toggle('hid', vid); $('resVid').classList.toggle('hid', !vid);
+  if (vid) { $('resVid').src = url; $('resVid').play().catch(() => {}); } else $('resImg').src = url;
+  const name = `gaiya-${CAPS[cur].name.toLowerCase()}.${ext}`;
+  $('save').href = url; $('save').download = name;
+  const file = new File([blob], name, {type: blob.type});
+  $('share').classList.toggle('hid', !(navigator.canShare && navigator.canShare({files: [file]})));
+  $('share').onclick = () => navigator.share({files: [file]}).catch(() => {});
+  $('sheet').classList.add('on'); $('retake').focus();
+}
+function closeSheet() { $('sheet').classList.remove('on'); $('resVid').pause(); sh.focus(); }
+$('retake').addEventListener('click', closeSheet);
+
+document.addEventListener('keydown', e => {
+  if ($('sheet').classList.contains('on')) { if (e.key === 'Escape') closeSheet(); return; }
+  if (e.target.matches('button, a, input')) return;
+  if (e.key === 'ArrowRight') pick(cur + 1);
+  else if (e.key === 'ArrowLeft') pick(cur - 1);
+  else if (e.key === ' ' && mode) { e.preventDefault(); takePhoto(); }
+});
+
+const ro = new ResizeObserver(layout); ro.observe(stage);
+document.fonts && document.fonts.load('50px "Playfair Display"').then(drawGuide);
+document.fonts && document.fonts.load('italic 50px "Playfair Display"').then(drawGuide);
+pick(0, true);
+layout();
+loop();
+}
+</script>
+</body>
+</html>
