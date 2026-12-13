@@ -48,6 +48,18 @@ button:focus-visible,.btn:focus-visible{outline:3px solid #fff;outline-offset:3p
 .sheet img,.sheet video{max-width:100%;max-height:calc(100svh - 190px);border-radius:20px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
 .sheet p{margin:0;text-align:center;font-size:14px;opacity:.85}
 .hid{display:none!important}
+/* Cap fit (calibration) panel */
+.cal{position:absolute;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom) + 10px);z-index:3;max-height:58%;overflow:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;padding:12px 16px 14px;border-radius:22px;background:rgba(10,20,34,.62);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.calhd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+.calrows{display:grid;grid-template-columns:auto 1fr 3.4em;gap:2px 10px;align-items:center;font-size:13px}
+.calrows output{text-align:right;font-variant-numeric:tabular-nums;opacity:.85}
+.cal input[type=range]{width:100%;height:30px;margin:0;accent-color:#fff}
+.calchk{display:flex;gap:8px;align-items:center;font-size:13px;margin-top:8px}
+.mini{font:700 13px/1 "DM Sans",sans-serif;border:0;border-radius:999px;min-height:34px;padding:0 14px;background:rgba(255,255,255,.18);color:#fff;cursor:pointer}
+.mini.solid{background:#fff;color:#10223a}
+.ver{font-weight:500;font-size:12px;opacity:.6;margin-left:4px}
+.ver.old{opacity:1;color:#ffb4a8}
+.stage.calopen .bar{visibility:hidden}
 @media(prefers-reduced-motion:reduce){#guide{transition:none}.flash.go{animation:none}.sw,.toast{transition:none}}
 </style>
 </head>
@@ -59,6 +71,7 @@ button:focus-visible,.btn:focus-visible{outline:3px solid #fff;outline-offset:3p
   <div class="toast" id="toast"></div>
   <div class="top">
     <button class="icon" id="track" aria-pressed="true" aria-label="Cap follows your head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="11" r="3.5"/><path d="M7.5 17.5c1-1.6 2.6-2.5 4.5-2.5s3.5.9 4.5 2.5"/></svg></button>
+    <button class="icon" id="calBtn" aria-label="Adjust cap fit" aria-expanded="false" aria-controls="cal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></svg></button>
     <button class="icon hid" id="flip" aria-label="Switch camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-3l-2-3H9L7 7H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1Z"/><path d="M9 13a3 3 0 0 1 5-2.2M15 13a3 3 0 0 1-5 2.2"/><path d="M14 9v2h-2M10 17v-2h2"/></svg></button>
   </div>
   <div class="bar">
@@ -69,6 +82,11 @@ button:focus-visible,.btn:focus-visible{outline:3px solid #fff;outline-offset:3p
     </div>
     <button class="shoot hid" id="shoot" aria-label="Tap for a photo, hold for a video"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="38"/></svg></button>
     <p class="hint" id="hint">Swipe to change colour</p>
+  </div>
+  <div class="cal hid" id="cal" role="dialog" aria-label="Cap fit">
+    <div class="calhd"><strong>Cap fit <span class="ver" id="ver"></span></strong><span><button class="mini" id="calReset">Reset</button> <button class="mini solid" id="calDone">Done</button></span></div>
+    <div class="calrows" id="calRows"></div>
+    <label class="calchk"><input type="checkbox" id="calHead"> Show head mesh</label>
   </div>
   <video id="video" playsinline muted></video>
   <img id="photo" alt="">
@@ -92,10 +110,16 @@ button:focus-visible,.btn:focus-visible{outline:3px solid #fff;outline-offset:3p
 <script>
 {
 const CAPS = [
-  {name: 'Cobalt',    src: 'caps/cobalt.png',    fill: '#1b3fd1', thread: '#7fe3d6'},
-  {name: 'Evergreen', src: 'caps/evergreen.png', fill: '#0d4f30', thread: '#d6b25e'},
-  {name: 'Tangerine', src: 'caps/tangerine.png', fill: '#e2601d', thread: '#ffffff'}
+  {name: 'Cobalt',    src: 'caps/cobalt.png',    fill: '#1b3fd1', thread: '#7fe3d6', fabric: '#2848b9'},
+  {name: 'Evergreen', src: 'caps/evergreen.png', fill: '#0d4f30', thread: '#d6b25e', fabric: '#19432d'},
+  {name: 'Tangerine', src: 'caps/tangerine.png', fill: '#e2601d', thread: '#ffffff', fabric: '#c96736'}
 ];
+/* fabric: the cap's cloth colour, sampled from the product photos; it tints the 3D cap.
+   Optional detailed model: name a GLB here, or open the page with ?glb=models/cap.glb (same site only). See README. */
+const CAP_GLB = (() => {
+  const q = new URLSearchParams(location.search).get('glb') || '';
+  try { return q && new URL(q, location.href).origin === location.origin ? q : ''; } catch (e) { return ''; }
+})();
 const $ = id => document.getElementById(id);
 const stage = $('stage'), out = $('out'), guide = $('guide'), video = $('video'), photo = $('photo');
 const ox = out.getContext('2d'), gx = guide.getContext('2d');
@@ -118,7 +142,8 @@ function loadCap(src, n) {
   i.src = src;
   return null;
 }
-const caps = CAPS.map((c, n) => loadCap(c.src, n)), mark = load('caps/wordmark.png');
+const caps = CAPS.map((c, n) => loadCap(c.src, n)), mark = load('caps/wordmark.png');  // mark: the cap's embroidery artwork
+const HANDLE = '@gaia2gaya';
 let cur = 0, mode = '', facing = 'user', L, sky;
 
 /* Layout in a 960-wide design space, scaled to the screen */
@@ -127,6 +152,7 @@ function layout() {
   let W = Math.round(r.width * dpr), H = Math.round(r.height * dpr);
   const k = Math.min(1, 1080 / W); W = Math.round(W * k); H = Math.round(H * k);
   for (const c of [out, guide]) { c.width = W; c.height = H; }
+  if (cap3d) cap3d.setSize(W, H);
   const u = Math.min(W / 960, H / 1706), dh = H / u;
   L = {W, H, u, ox: (W - 960 * u) / 2, oy: Math.max(0, (dh - 1280) * .35) * u};
   sky = makeSky(W, H);
@@ -186,18 +212,35 @@ function drawGuide() {
 function drawOut() {
   const {W, H, u} = L;
   const live = mode === 'cam' && video.readyState >= 2, src = live ? video : mode === 'photo' ? photo : null;
+  let sw = 0, sh = 0;
   if (src) {
-    const sw = live ? video.videoWidth : photo.naturalWidth, sh = live ? video.videoHeight : photo.naturalHeight;
+    sw = live ? video.videoWidth : photo.naturalWidth; sh = live ? video.videoHeight : photo.naturalHeight;
     const k = Math.max(W / sw, H / sh), dw = sw * k, dh = sh * k;
     ox.save(); if (live && facing === 'user') { ox.translate(W, 0); ox.scale(-1, 1); }
     ox.drawImage(src, (W - dw) / 2, (H - dh) / 2, dw, dh); ox.restore();
     if (live) detectVideo(sw, sh);
-    else if (photoLm) face = {...pose(photoLm, sw, sh, false), t: Infinity};
+    else if (photoLm) face = {...pose(photoLm, sw, sh, false), t: Infinity, m: !!photoMat};
+    sampleLight(src);
   } else ox.drawImage(sky, 0, 0);
   const im = caps[cur];
   const tracked = follow && mode && face && performance.now() - face.t < 450;
   guide.classList.toggle('off', !!tracked);
-  if (im && tracked) {
+  if (cap3d && !glLost && (!tracked || face.m)) {
+    /* The 3D cap is rendered in camera space for the unmirrored frame, then drawn with the same flip as the video */
+    if (tracked) {
+      const mirror = live && facing === 'user';
+      cap3d.setMirror(mirror);
+      cap3d.renderTracked(sw, sh);
+      ox.save(); if (mirror) { ox.translate(W, 0); ox.scale(-1, 1); }
+      ox.drawImage(cap3d.canvas, 0, 0, W, H); ox.restore();
+    } else {
+      const b = capBox();
+      cap3d.setMirror(false);
+      cap3d.renderIdle(X(480), Y(b.y + b.ch / 2), b.cw * u, performance.now() / 1000, still);
+      ox.save(); ox.shadowColor = 'rgba(0,0,0,.3)'; ox.shadowBlur = 26 * u; ox.shadowOffsetY = 16 * u;
+      ox.drawImage(cap3d.canvas, 0, 0, W, H); ox.restore();
+    }
+  } else if (im && tracked) {
     const cw = face.w, ch = cw * im.height / im.width;
     ox.save(); ox.translate(face.x, face.y); ox.rotate(face.a); ox.scale(1 - .16 * Math.abs(face.yaw), 1);
     ox.shadowColor = 'rgba(0,0,0,.3)'; ox.shadowBlur = .05 * cw; ox.shadowOffsetY = .03 * cw;
@@ -207,18 +250,17 @@ function drawOut() {
     ox.save(); ox.shadowColor = 'rgba(0,0,0,.3)'; ox.shadowBlur = 26 * u; ox.shadowOffsetY = 16 * u;
     ox.drawImage(im, X(b.x), Y(b.y), b.cw * u, b.ch * u); ox.restore();
   }
-  if (mark.complete && mark.naturalWidth) {
-    const mw = 150, mh = mw * mark.naturalHeight / mark.naturalWidth;
-    ox.save(); ox.globalAlpha = .95; ox.shadowColor = 'rgba(0,0,0,.25)'; ox.shadowBlur = 6 * u;
-    ox.drawImage(mark, X(480 - mw / 2), Y(110), mw * u, mh * u); ox.restore();
-  }
+  /* Instagram handle at the top, so every saved photo and video points back to the account */
+  ox.save(); ox.globalAlpha = .95; ox.fillStyle = '#fff'; ox.shadowColor = 'rgba(0,0,0,.3)'; ox.shadowBlur = 6 * u;
+  ox.font = `italic 400 ${46 * u}px "Playfair Display", Georgia, serif`; ox.textAlign = 'center'; ox.textBaseline = 'middle';
+  ox.fillText(HANDLE, X(480), Y(146)); ox.restore();
 }
 function loop() { drawOut(); requestAnimationFrame(loop); }
 
 /* Face tracking: MediaPipe Face Landmarker, served from ./mp so it needs no other servers */
 const BRIM = .86;   // how far down the cap image the brim's lower edge sits (0 top, 1 bottom)
 const FIT = 1.45;   // cap width as a multiple of face width
-let fl = null, flMode = 'VIDEO', flBusy = false, flLoading = null, face = null, photoLm = null, lastT = -1, follow = true;
+let fl = null, flMode = 'VIDEO', flBusy = false, flLoading = null, face = null, photoLm = null, photoMat = null, lastT = -1, follow = true;
 function initTracker() {
   if (flLoading) return flLoading;
   toast('Loading face tracking…');
@@ -226,7 +268,7 @@ function initTracker() {
     const base = new URL('mp/', location.href).href;
     const {FaceLandmarker, FilesetResolver} = await import(base + 'vision_bundle.mjs');
     const files = await FilesetResolver.forVisionTasks(base + 'wasm');
-    const opts = d => ({baseOptions: {modelAssetPath: base + 'face_landmarker.task', delegate: d}, runningMode: 'VIDEO', numFaces: 1});
+    const opts = d => ({baseOptions: {modelAssetPath: base + 'face_landmarker.task', delegate: d}, runningMode: 'VIDEO', numFaces: 1, outputFacialTransformationMatrixes: true});
     try { fl = await FaceLandmarker.createFromOptions(files, opts('GPU')); }
     catch (e) { fl = await FaceLandmarker.createFromOptions(files, opts('CPU')); }
     flMode = 'VIDEO';
@@ -255,18 +297,27 @@ function detectVideo(sw, sh) {
   if (!res.faceLandmarks || !res.faceLandmarks.length) return;
   const p = pose(res.faceLandmarks[0], sw, sh, facing === 'user'), t = performance.now();
   if (face && t - face.t < 450) { const s = .5; for (const key of ['x', 'y', 'w', 'a', 'yaw']) p[key] = face[key] + (p[key] - face[key]) * s; }
+  /* 3D head pose: MediaPipe's facial transformation matrix (canonical face space to camera space) */
+  const M = res.facialTransformationMatrixes && res.facialTransformationMatrixes[0];
+  if (cap3d && M && M.data && M.data.length === 16) {
+    if (!face || t - face.t >= 450) cap3d.resetTracking();
+    cap3d.track(M.data, t); p.m = true;
+  }
   face = {...p, t};
 }
 async function detectPhoto() {
-  photoLm = null; face = null;
+  photoLm = null; photoMat = null; face = null;
   await initTracker(); if (!fl) return;
   await useMode('IMAGE');
   const res = fl.detect(photo);
   photoLm = res.faceLandmarks && res.faceLandmarks[0] || null;
+  const M = photoLm && res.facialTransformationMatrixes && res.facialTransformationMatrixes[0];
+  photoMat = M && M.data && M.data.length === 16 ? Array.from(M.data) : null;
+  if (cap3d && photoMat) cap3d.setPose(photoMat);
   if (!photoLm) toast("Couldn't find a face, so line yourself up with the frame");
 }
 $('track').addEventListener('click', () => {
-  follow = !follow; face = null;
+  follow = !follow; face = null; if (cap3d) cap3d.resetTracking();
   $('track').setAttribute('aria-pressed', follow);
   toast(follow ? 'Cap follows your head' : 'Cap stays in the frame');
 });
@@ -277,6 +328,7 @@ let tt;
 function pick(i, quiet) {
   cur = (i + CAPS.length) % CAPS.length;
   document.querySelectorAll('.sw').forEach(b => b.setAttribute('aria-pressed', +b.dataset.i === cur));
+  if (cap3d) cap3d.setColourway(CAPS[cur]);
   drawGuide();
   if (quiet) return;
   const t = $('toast'); t.textContent = CAPS[cur].name; t.classList.add('on');
@@ -299,7 +351,7 @@ async function startCam() {
     if (video.srcObject) video.srcObject.getTracks().forEach(t => t.stop());
     const s = await navigator.mediaDevices.getUserMedia({video: {facingMode: facing, width: {ideal: 1920}, height: {ideal: 1080}}, audio: false});
     video.srcObject = s; await video.play(); ready('cam');
-    photoLm = null; face = null;
+    photoLm = null; photoMat = null; face = null; if (cap3d) cap3d.resetTracking();
     initTracker().then(() => useMode("VIDEO")).catch(() => {});
   } catch (e) {
     $('camBtn').classList.add('hid');
@@ -384,11 +436,109 @@ $('retake').addEventListener('click', closeSheet);
 
 document.addEventListener('keydown', e => {
   if ($('sheet').classList.contains('on')) { if (e.key === 'Escape') closeSheet(); return; }
+  if (e.key === 'Escape' && !$('cal').classList.contains('hid')) { openCal(false); return; }
   if (e.target.matches('button, a, input')) return;
   if (e.key === 'ArrowRight') pick(cur + 1);
   else if (e.key === 'ArrowLeft') pick(cur - 1);
   else if (e.key === ' ' && mode) { e.preventDefault(); takePhoto(); }
 });
+
+/* 3D cap (Three.js). If WebGL2 or the module isn't available, the flat cap PNG is used as before. */
+let cap3d = null, glLost = false;
+/* Bump together with VERSION in cap3d.js on every change. The fit panel shows both, and flags a stale cached 3D file. */
+const PAGE_VERSION = 6;
+/* Dev mode (?dev): fetch the 3D file fresh, reload when the code changes on the server, and turn the camera back on */
+const DEV = new URLSearchParams(location.search).has('dev');
+function showVersion(v3d) {
+  const el = $('ver');
+  el.textContent = v3d === PAGE_VERSION ? `v${PAGE_VERSION}` : v3d ? `v${PAGE_VERSION} · 3D v${v3d}, reload` : `v${PAGE_VERSION} · 3D off`;
+  if (DEV) el.textContent += ' · dev';
+  el.classList.toggle('old', v3d !== PAGE_VERSION);
+}
+showVersion(null);
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+import(DEV ? './cap3d.js?v=' + Date.now() : './cap3d.js').then(m => {
+  showVersion(m.VERSION || 1);
+  cap3d = m.createCap3D({wordmark: mark});
+  cap3d.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); glLost = true; });
+  cap3d.canvas.addEventListener('webglcontextrestored', () => { glLost = false; });
+  if (L) cap3d.setSize(L.W, L.H);
+  cap3d.setColourway(CAPS[cur]); cap3d.setCalibration(cal); cap3d.setShowHead($('calHead').checked);
+  if (photoMat) cap3d.setPose(photoMat);
+  if (CAP_GLB) cap3d.loadModel(CAP_GLB).then(() => cap3d.setColourway(CAPS[cur])).catch(e => { console.warn(e); toast("Couldn't load the 3D model, so the built-in cap is shown"); });
+}).catch(e => { console.warn('3D cap unavailable, using the flat cap', e); cap3d = null; });
+
+/* Light estimate: the camera image's average brightness and colour, a few times a second, so the cap sits in the scene */
+const lc = document.createElement('canvas'); lc.width = lc.height = 12;
+const lx = lc.getContext('2d', {willReadFrequently: true});
+let lightN = 0;
+function sampleLight(src) {
+  if (!cap3d || lightN++ % 10) return;
+  try {
+    lx.drawImage(src, 0, 0, 12, 12);
+    const d = lx.getImageData(0, 0, 12, 12).data; let r = 0, g = 0, b = 0;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+    const n = d.length / 4 * 255; r /= n; g /= n; b /= n;
+    cap3d.setLight(.2126 * r + .7152 * g + .0722 * b, r, g, b);
+  } catch (e) {}
+}
+
+/* Cap fit panel: sizes in multiples, offsets in cm, angles in degrees. Saved on this device. */
+const CAL_SPEC = [
+  ['size', 'Size', .8, 1.25, .01, '×'], ['width', 'Width', .8, 1.25, .01, '×'], ['height', 'Height', .7, 1.3, .01, '×'], ['depth', 'Depth', .8, 1.25, .01, '×'],
+  ['y', 'Up / down', -4, 4, .1, ' cm'], ['z', 'Forward / back', -4, 4, .1, ' cm'], ['x', 'Left / right', -3, 3, .1, ' cm'],
+  ['pitch', 'Tilt', -25, 25, .5, '°'], ['yaw', 'Turn', -20, 20, .5, '°'], ['roll', 'Lean', -20, 20, .5, '°'],
+  ['head', 'Head size', .85, 1.15, .01, '×'], ['smooth', 'Smoothing', 0, 1, .05, '']
+];
+const CAL_DEFAULT = {size: 1, width: 1, height: 1, depth: 1, x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, head: 1, smooth: .5};
+const CAL_KEY = 'gaiya-cap-fit-v1';
+let cal = {...CAL_DEFAULT};
+try { Object.assign(cal, JSON.parse(localStorage.getItem(CAL_KEY) || '{}')); } catch (e) {}
+const fmt = (v, step, unit) => (step < 1 ? (+v).toFixed(step < .1 ? 2 : 1) : v) + unit;
+$('calRows').innerHTML = CAL_SPEC.map(([k, label, min, max, step, unit]) =>
+  `<label for="cal-${k}">${label}</label><input type="range" id="cal-${k}" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${cal[k]}"><output for="cal-${k}" id="calv-${k}">${fmt(cal[k], step, unit)}</output>`).join('');
+let calSave;
+function setCal(next) {
+  cal = next;
+  for (const [k, , , , step, unit] of CAL_SPEC) { $('cal-' + k).value = cal[k]; $('calv-' + k).textContent = fmt(cal[k], step, unit); }
+  if (cap3d) cap3d.setCalibration(cal);
+  clearTimeout(calSave); calSave = setTimeout(() => { try { localStorage.setItem(CAL_KEY, JSON.stringify(cal)); } catch (e) {} }, 300);
+}
+$('calRows').addEventListener('input', e => { const k = e.target.dataset.k; if (k) setCal({...cal, [k]: +e.target.value}); });
+$('calReset').addEventListener('click', () => setCal({...CAL_DEFAULT}));
+$('calHead').addEventListener('change', e => { if (cap3d) cap3d.setShowHead(e.target.checked); });
+function openCal(on) {
+  $('cal').classList.toggle('hid', !on); stage.classList.toggle('calopen', on);
+  $('calBtn').setAttribute('aria-expanded', on);
+  if (on && !mode) toast('Open the camera to fit the cap to your head');
+  if (!on) $('calBtn').focus();
+}
+$('calBtn').addEventListener('click', () => openCal($('cal').classList.contains('hid')));
+$('calDone').addEventListener('click', () => openCal(false));
+/* Keep slider drags from counting as colour swipes */
+$('cal').addEventListener('pointerdown', e => e.stopPropagation());
+
+if (DEV) {
+  const seen = {}; let stale = false;
+  const check = async () => {
+    for (const f of ['index.html', 'cap3d.js']) {
+      try {
+        const r = await fetch(f, {method: 'HEAD', cache: 'no-store'});
+        const tag = r.headers.get('last-modified') || r.headers.get('etag') || r.headers.get('content-length');
+        if (tag && seen[f] && seen[f] !== tag) stale = true;
+        if (tag) seen[f] = tag;
+      } catch (e) {}
+    }
+    /* Wait until a recording or the result sheet is finished */
+    if (stale && !rec && !$('sheet').classList.contains('on')) {
+      try { sessionStorage.setItem('gaiya-dev-cam', mode === 'cam' ? facing : ''); } catch (e) {}
+      const u = new URL(location.href); u.searchParams.set('dev', Date.now()); location.replace(u);
+    }
+  };
+  check(); setInterval(check, 2000);
+  let cam = ''; try { cam = sessionStorage.getItem('gaiya-dev-cam') || ''; } catch (e) {}
+  if (cam) { facing = cam; startCam(); }
+}
 
 const ro = new ResizeObserver(layout); ro.observe(stage);
 document.fonts && document.fonts.load('50px "Playfair Display"').then(drawGuide);
